@@ -65,9 +65,17 @@ def clamp(value: float, minimum: float = 0.0, maximum: float = 1.0) -> float:
     # 1. Return minimum if value is below minimum.
     # 2. Return maximum if value is above maximum.
     # 3. Otherwise return value.
+    if value < minimum:
+        return minimum  
+    if value > maximum:
+        return maximum  
+    else:
+        return value
 
-    raise NotImplementedError("Implement clamp.")
 
+
+
+    
 
 def extract_score(evaluation: dict, score_key: str = "overall_score") -> float:
     """
@@ -85,8 +93,13 @@ def extract_score(evaluation: dict, score_key: str = "overall_score") -> float:
     # 1. Read score_key from evaluation.
     # 2. Convert it to float.
     # 3. Return 0.0 if the key is missing or invalid.
+    score = evaluation.get(score_key, 0.0)
+    try:
+        return float(score) 
+    except (ValueError, TypeError):
+        return 0.0
 
-    raise NotImplementedError("Implement extract_score.")
+    
 
 
 def normalize_reward(
@@ -114,10 +127,12 @@ def normalize_reward(
     #
     # Formula:
     # normalized = (score - minimum) / (maximum - minimum)
+    if maximum == minimum:
+        return 0.0
+    normalized = (score - minimum) / (maximum - minimum)
+    return clamp(normalized)
 
-    raise NotImplementedError("Implement normalize_reward.")
-
-
+    
 def reward_from_evaluation(
     evaluation: dict,
     *,
@@ -143,9 +158,10 @@ def reward_from_evaluation(
     # 2. Normalize the score into a reward.
     # 3. Return the reward.
 
-    raise NotImplementedError("Implement reward_from_evaluation.")
+    score = extract_score(evaluation, score_key)
+    return normalize_reward(score, minimum=minimum, maximum=maximum)
 
-
+    
 def compute_group_advantages(
     rewards: Iterable[float],
     *,
@@ -175,15 +191,24 @@ def compute_group_advantages(
 
     # TODO:
     # 1. Convert rewards to a list.
+    rewards_list = list(rewards)
     # 2. Return an empty list for an empty input.
+    if not rewards_list:
+        return []
     # 3. Compute the group mean.
+    group_mean = mean(rewards_list)
     # 4. Subtract the mean from each reward.
+    advantages = [reward - group_mean for reward in rewards_list]
     # 5. If normalize=True, divide each advantage by the group standard deviation.
     #
     # Hint:
     # Use statistics.mean and statistics.pstdev.
-
-    raise NotImplementedError("Implement compute_group_advantages.")
+    if normalize:
+        group_std = pstdev(rewards_list)
+        if group_std < epsilon:
+            group_std = epsilon
+        advantages = [adv / group_std for adv in advantages]
+    return advantages
 
 
 def build_rollout_reward(
@@ -211,10 +236,16 @@ def build_rollout_reward(
 
     # TODO:
     # 1. Return a RolloutReward using the provided values.
+    return RolloutReward(
+        prompt=prompt,
+        text=text,
+        evaluation=evaluation,
+        reward=reward,
+        advantage=advantage,
+        index=index,
+    )
 
-    raise NotImplementedError("Implement build_rollout_reward.")
-
-
+   
 def prepare_reward_batch(
     prompt: str,
     rollouts: list[str],
@@ -246,14 +277,22 @@ def prepare_reward_batch(
 
     # TODO:
     # 1. Evaluate each rollout with evaluation_func.
+
     # 2. Convert each evaluation to a reward.
+
     # 3. Compute group-relative advantages from the rewards.
     # 4. Build and return one RolloutReward per rollout.
-    # 5. Rollout indexes should start at 1.
-    #
+    # 5. Rollout indexes should start at 1.   
     # If rollouts is empty, return an empty list.
+    evaluations = [evaluation_func(rollout) for rollout in rollouts]
+    rewards = [reward_from_evaluation(evaluation, score_key=score_key, minimum=reward_minimum, maximum=reward_maximum) for evaluation in evaluations]
+    advantages = compute_group_advantages(rewards, normalize=normalize_advantages)
 
-    raise NotImplementedError("Implement prepare_reward_batch.")
+    if not rollouts:
+        return []
+
+    return [build_rollout_reward(prompt, rollout, evaluation, reward, advantage, index + 1) for index, (rollout, evaluation, reward, advantage) in enumerate(zip(rollouts, evaluations, rewards, advantages))]
+
 
 
 def rank_by_reward(batch: list[RolloutReward], *, descending: bool = True) -> list[RolloutReward]:
@@ -273,9 +312,10 @@ def rank_by_reward(batch: list[RolloutReward], *, descending: bool = True) -> li
     # 2. Return the sorted list.
     #
     # Do not mutate the original list.
+    batch_sorted = sorted(batch, key=lambda x: x.reward, reverse=descending)
+    return batch_sorted
 
-    raise NotImplementedError("Implement rank_by_reward.")
-
+   
 
 def get_best_rollout(batch: list[RolloutReward]) -> Optional[RolloutReward]:
     """
@@ -291,6 +331,10 @@ def get_best_rollout(batch: list[RolloutReward]) -> Optional[RolloutReward]:
     # TODO:
     # 1. Return None for an empty batch.
     # 2. Return the rollout with the highest reward.
+
+    if not batch:
+        return None
+    return max(batch, key=lambda x: x.reward)
 
     raise NotImplementedError("Implement get_best_rollout.")
 
@@ -310,9 +354,11 @@ def get_worst_rollout(batch: list[RolloutReward]) -> Optional[RolloutReward]:
     # 1. Return None for an empty batch.
     # 2. Return the rollout with the lowest reward.
 
-    raise NotImplementedError("Implement get_worst_rollout.")
+    if not batch:
+        return None
+    return min(batch, key=lambda x: x.reward)
 
-
+   
 def summarize_reward_batch(batch: list[RolloutReward]) -> str:
     """
     Create a readable summary of a reward batch.
@@ -331,4 +377,20 @@ def summarize_reward_batch(batch: list[RolloutReward]) -> str:
     # 4. Include best and worst rollout indexes and rewards.
     # 5. Include each rollout's reward and advantage.
 
-    raise NotImplementedError("Implement summarize_reward_batch.")
+    if not batch:
+        return "No rollouts in batch."
+
+    total_reward = sum(rollout.reward for rollout in batch)
+    average_reward = total_reward / len(batch)
+    best_rollout = max(batch, key=lambda x: x.reward)
+    worst_rollout = min(batch, key=lambda x: x.reward)
+
+    summary = f"Number of rollouts: {len(batch)}\n"
+    summary += f"Average reward: {average_reward:.2f}\n"
+    summary += f"Best rollout (index {best_rollout.index}): {best_rollout.reward:.2f}\n"
+    summary += f"Worst rollout (index {worst_rollout.index}): {worst_rollout.reward:.2f}\n"
+    summary += "Individual rollouts:\n"
+    for rollout in batch:
+        summary += f"  Index {rollout.index}: Reward = {rollout.reward:.2f}, Advantage = {rollout.advantage:.2f}\n"
+
+    return summary      
