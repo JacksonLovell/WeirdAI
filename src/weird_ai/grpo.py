@@ -55,7 +55,7 @@ def compute_group_advantages(rewards: Iterable[float], *, normalize: bool=False,
     group_mean = sum(rewards) / len(rewards)
     advantages = [reward - group_mean for reward in rewards]
     if normalize:
-        group_std = (sum((adv - group_mean) ** 2 for adv in advantages) / len(advantages)) ** 0.5
+        group_std = (sum(adv ** 2 for adv in advantages) / len(advantages)) ** 0.5
         advantages = [(adv / (group_std + epsilon)) for adv in advantages]
     return advantages
 

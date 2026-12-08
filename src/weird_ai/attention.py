@@ -88,7 +88,7 @@ class CausalAttention(nn.Module):
         query = self.query(x)
         value = self.value(x)
 
-        attention_scores = torch.matmul(query, key.transpose(1, 2)) / (key.shape[-1])
+        attention_scores = torch.matmul(query, key.transpose(1, 2)) / (key.shape[-1] ** 0.5)
         attention_scores = attention_scores.masked_fill(self.mask[:x.size(1), :x.size(1)] == 1, float('-inf'))
 
         weight = torch.softmax(attention_scores, dim=-1)
