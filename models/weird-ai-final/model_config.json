@@ -1,0 +1,8 @@
+{
+  "vocab_size": 681,
+  "context_length": 128,
+  "emb_dim": 384,
+  "layers": 6,
+  "drop_rate": 0.1,
+  "qkv_bias": false
+}

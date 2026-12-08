@@ -13,8 +13,9 @@ def extract_response(generated_text, prompt_text):
     # TODO:
     # Remove prompt_text from the beginning of generated_text.
     # Strip extra whitespace.
-
-    raise NotImplementedError("Implement extract_response.")
+    prompt_length = len(prompt_text)
+    response_text = generated_text[prompt_length:].strip()
+    return response_text
 
 
 def save_instruction_model(model, path):
@@ -24,8 +25,10 @@ def save_instruction_model(model, path):
 
     # TODO:
     # Use torch.save with model.state_dict().
+    torch.save({"model_state_dict": model.state_dict()}, path)
 
-    raise NotImplementedError("Implement save_instruction_model.")
+
+    
 
 
 def load_instruction_model(model, path, device):
@@ -35,5 +38,8 @@ def load_instruction_model(model, path, device):
 
     # TODO:
     # Use torch.load and model.load_state_dict.
+    sd = torch.load(path, map_location=device)["model_state_dict"]
+    model.load_state_dict(sd)
 
-    raise NotImplementedError("Implement load_instruction_model.")
+
+    

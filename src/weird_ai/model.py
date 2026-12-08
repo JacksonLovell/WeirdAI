@@ -11,7 +11,7 @@ class WeirdAIModel(nn.Module):
         self.pos_emb = nn.Embedding(context_length,emb_dim)
         self.drop_emb = nn.Dropout(drop_rate)
         self.transformer = nn.Sequential(
-            *[TransformerBlock(emb_dim, context_length, drop_rate, qkv_bias) for _ in range(layers)]
+          *[TransformerBlock(emb_dim, context_length, num_heads=1, dropout=drop_rate, qkv_bias=qkv_bias) for _ in range(layers)]
         )
         self.norm = LayerNorm(emb_dim)
         self.out_head = nn.Linear(emb_dim, vocab_size, bias=False)
